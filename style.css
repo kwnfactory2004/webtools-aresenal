@@ -398,3 +398,6 @@ a.card:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
 .filter-chip.on { color: #FFFFFF; background: var(--ink); border-color: var(--ink); }
 .filter-chip:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
 .filter-note { flex-basis: 100%; margin: 0; min-height: 1.4em; font-size: 13px; color: var(--muted); }
+.site-ytlink { color: var(--on-dark, #FFFFFF); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; width: fit-content; }
+.is-booting .site-ytlink { opacity: 0; }
+@media print { .site-ytlink { color: #000000; } }
