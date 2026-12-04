@@ -2,7 +2,6 @@
 import { buildSwarmPlan, runSwarm, swarmCount, statusAt, stageOf, PHASE, STAGE_TEXT, CARD_BUILD, cardBuildTotalMs } from './swarm.js';
 import { DOT_ICONS, dotIconSvg, dotSvg, dotText } from './dotfont.js';
 import { initToday } from './today.js';
-import { runExcelIntro } from './excel-intro.js';
 import { playLogoIntro } from './logo-intro.js';
 
 // アイコンは点で描いたドットアイコン（11×11。dotfont.js の DOT_ICONS）。名前は tools.json の icon と同じ
@@ -51,7 +50,9 @@ export function renderCard(tool) {
   if (tool.size === 'large') classes.push('card--large');
   const badge = tool.status === 'beta' ? '<span class="badge">β</span>' : '';
   const soon = tool.status === 'soon' || !isSafeUrl(tool.url);
-  const inner =
+  const img = tool.image && /^[\w.-]+\.(jpg|png)$/.test(tool.image)
+    ? `<img class="card-img" src="${escapeHtml(tool.image)}" alt="" loading="lazy">` : '';
+  const inner = img +
     `<div class="card-icon">${iconSvg(tool.icon)}</div>` +
     `<h2 class="card-title">${name}${badge}</h2>` +
     `<p class="card-desc">${desc}</p>` +
@@ -920,26 +921,12 @@ export async function init() {
     cards = Array.from(document.querySelectorAll('#grid .card, #links .card'));
     if (!instant) cards.forEach((el) => el.classList.add('will-reveal'));
     if (useExcel && cards.length > 0) {
-      // 今日の予定の帯が出てから測る（帯が遅れて出ると、カードの位置がずれるため）
-      await new Promise((res) => {
-        const t0 = Date.now();
-        const tick = () => {
-          const el = document.getElementById('today');
-          if (!el || !el.hidden || Date.now() - t0 > 1200) res(); else setTimeout(tick, 50);
-        };
-        tick();
-      });
-      earlyReveal = true;
-      setBooting(true); // ヘッダーの文字・ラベル・今日の帯を、AIが作るまで隠す
-      await runExcelIntro({
-        revealCard,
-        revealNow,
-        setBooting,
-        // 画面の下にあるカードは、これまでどおり「見えた瞬間に登場」。Excelで作るカードは観察しない
-        onPlan: (els) => setupReveal(cards, new Set(els)),
-        // 最初にKWNロゴが組み上がり、ヘッダーのロゴの位置へ飛んで着地する（そのあとAIカーソルが動き出す）
-        before: ({ isSkipped }) => playLogoIntro({ target: document.querySelector('.site-logo'), isSkipped }),
-      });
+      // 試作（2026-12-04）: 起動演出はロゴの組み上がりだけ。そのあとカードは、見えた瞬間に登場する（下の setupReveal）
+      try {
+        await playLogoIntro({ target: document.querySelector('.site-logo') });
+      } catch (e) {
+        /* 演出が失敗しても、ページはそのまま使える */
+      }
     } else {
       removeBoot(boot);
     }

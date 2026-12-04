@@ -325,7 +325,7 @@ a.card:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
   color: var(--c); background: color-mix(in srgb, var(--c) 13%, #fff);
 }
 .today-state { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; color: var(--ink); border: 1px solid var(--ink); border-radius: 999px; padding: 3px 8px; }
-.today-row.is-past { opacity: 0.5; }
+.today-row.is-past { opacity: 0.85; } /* 2026-12-04: 0.5だと読みにくい（axe指摘） */
 .today-row.is-next { border-color: var(--glow); border-left-color: var(--c); box-shadow: 0 0 0 3px rgba(31, 107, 82, 0.12); }
 .today-row.is-now {
   color: #FFFFFF; background-color: var(--ink); border-color: var(--ink); border-left-color: var(--accent-on-dark);
@@ -401,3 +401,30 @@ a.card:focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
 .site-ytlink { color: var(--on-dark, #FFFFFF); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; width: fit-content; }
 .is-booting .site-ytlink { opacity: 0; }
 @media print { .site-ytlink { color: #000000; } }
+
+/* ---- 2026-12-04 試作: 見た目の改善 1〜5（消せば元に戻る） ---- */
+/* 4 余白: 全体とカードのあいだをゆったり */
+.page { padding: 48px 20px 40px; }
+.tool-grid, #links { gap: 24px; }
+.card { padding: 28px; gap: 12px; }
+.site-header-inner { padding: 56px 20px 52px; }
+/* 1 色: 押すところ（OPEN・角のカッコ・アイコン）だけ深緑。題名は黒に近い色 */
+.card-title { color: var(--text); }
+/* 2 説明文: 16px・濃いめ。スマホでも読める */
+.card-desc { font-size: 16px; line-height: 1.7; color: #33473F; }
+.card-handle { font-size: 14px; }
+/* 3 絵: ENGINE 3D などの画像つきカード（カードの上に端まで広げる） */
+.card-img {
+  display: block; width: calc(100% + 56px); max-width: none; margin: -28px -28px 8px;
+  aspect-ratio: 840 / 600; object-fit: cover; border-radius: 13px 13px 0 0; background: #1c1f1e;
+}
+@media (min-width: 768px) {
+  .card--large:has(.card-img) { display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 28px; align-content: center; }
+  .card--large:has(.card-img) .card-img { grid-row: 1 / span 4; width: calc(100% + 28px); height: calc(100% + 56px); margin: -28px 0 -28px -28px; aspect-ratio: auto; border-radius: 13px 0 0 13px; }
+  .card--large:has(.card-img) > :not(.card-img) { grid-column: 2; }
+}
+/* 5 動き: 触ったとき、カードが2pxだけ浮く */
+.card { transition: border-color .2s, transform .2s; }
+a.card:hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { a.card:hover { transform: none; } }
+.today-pill { color: color-mix(in srgb, var(--c) 65%, #000); } /* 色の読みやすさ（axe） */
