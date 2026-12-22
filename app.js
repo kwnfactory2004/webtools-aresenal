@@ -877,6 +877,33 @@ function startTour() {
   })();
 }
 
+// 起動直後の白い覆い（excel-intro.css の html::before）を外す
+function uncoverPage() {
+  document.documentElement.classList.add('logo-uncovered');
+}
+
+// ロゴ演出のキャンバス（#logo-intro）に、白い1コマ目が実際に描かれたら覆いを外す（同じ白なので切れ目が見えない）。
+// 時間で決めると、描くのが遅いスマホでページが先に見えてしまう。最大60コマ（約1秒）待って、それでも外す。
+// 戻り値: 見張りをやめて、必ず覆いを外す関数
+function uncoverWhenLogoDrawn() {
+  const whenDrawn = (cv) => {
+    const ctx = cv.getContext('2d');
+    let n = 0;
+    const tick = () => {
+      let drawn = true;
+      try { drawn = ctx.getImageData(0, 0, 1, 1).data[3] === 255; } catch (e) { /* 読めないときは外す */ }
+      if (drawn || ++n > 60) uncoverPage(); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  const mo = new MutationObserver(() => {
+    const cv = document.getElementById('logo-intro');
+    if (cv) { mo.disconnect(); whenDrawn(cv); }
+  });
+  mo.observe(document.body, { childList: true });
+  return () => { mo.disconnect(); uncoverPage(); };
+}
+
 export async function init() {
   const grid = document.getElementById('grid');
   const links = document.getElementById('links');
@@ -888,6 +915,7 @@ export async function init() {
   const instant = shouldRevealNow(window) || !canvasUsable(document.getElementById('swarm'));
   const useExcel = bp.show && !instant; // 試作: 起動演出は Excel 風（excel-intro.js）。従来の #boot は使わない
   const useBoot = false;
+  if (!useExcel) uncoverPage(); // ロゴ演出を流さないときは、すぐページを見せる
   if (boot) {
     // ヘッダーを隠す .is-booting はまだ付けない（tools.json の読み込みが遅くても、ヘッダーは見えたまま）
     if (useBoot) boot.hidden = false;
@@ -901,6 +929,7 @@ export async function init() {
     r = { ok: false };
   }
   if (!r.ok) {
+    uncoverPage();
     removeBoot(boot);
     grid.innerHTML = '<p role="alert">読み込めませんでした</p>';
     links.innerHTML = '';
@@ -922,18 +951,23 @@ export async function init() {
     if (!instant) cards.forEach((el) => el.classList.add('will-reveal'));
     if (useExcel && cards.length > 0) {
       // 試作（2026-12-04）: 起動演出はロゴの組み上がりだけ。そのあとカードは、見えた瞬間に登場する（下の setupReveal）
+      const finishCover = uncoverWhenLogoDrawn();
       try {
         await playLogoIntro({ target: document.querySelector('.site-logo') });
       } catch (e) {
         /* 演出が失敗しても、ページはそのまま使える */
+      } finally {
+        finishCover();
       }
     } else {
+      uncoverPage();
       removeBoot(boot);
     }
     markVisited();
     if (!instant && cards.length > 0 && !earlyReveal) setupReveal(cards);
   } catch (e) {
     // どこで失敗しても、全カードが見える・#boot が無い状態にする
+    uncoverPage();
     forceAllVisible(boot, cards);
     if (cards.length === 0) grid.innerHTML = '<p role="alert">読み込めませんでした</p>';
     markVisited();
