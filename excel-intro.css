@@ -54,3 +54,8 @@ html.xl-instant body { transition: none !important; }
 
 /* ロゴ起動演出（logo-intro.js）: 白い画面の上にロゴを描く。クリックでスキップ */
 #logo-intro { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 9500; cursor: pointer; }
+/* ロゴの1コマ目が描かれるまで、ページを白で覆っておく（スマホで、演出の前にページが一瞬見えないように）。
+   外すのは app.js（html に .logo-uncovered を付ける）。JS が動かなくても4秒で自動で消える。他のツールの logo-cover と同じ */
+html:not(.logo-uncovered)::before { content: ""; position: fixed; inset: 0; background: #fff; z-index: 9400; animation: logo-cover-off 0s linear 4s forwards; }
+@keyframes logo-cover-off { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { html::before { display: none; } }
