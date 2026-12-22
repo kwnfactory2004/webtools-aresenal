@@ -1,9 +1,12 @@
 // Web Tools Arsenal - 一番上の「今日の学校の予定」帯。
-// 予定データは schedule.json（tools/gen-schedule.mjs が TimeGrid から作る）。DOM に触るのは initToday だけ（他は純粋な関数なので node でテストできる）。
+// 予定データは TimeGrid が公開している schedule.json を直接読む（時間割を直すと、ここにもそのまま出る）。
+// 読めないときは、このフォルダの schedule.json（tools/gen-schedule.mjs が TimeGrid から作る控え）を使う。
+// DOM に触るのは initToday だけ（他は純粋な関数なので node でテストできる）。
 // CSP が style 属性を許さないので、進み具合は段（span）の数で見せる。
 import { dotSvg, dotText } from './dotfont.js';
 
 export const TIMEGRID_URL = 'https://kwnfactory2004.github.io/schoolcalendar/';
+const TIMEGRID_DATA = '../schoolcalendar/schedule.json'; // 同じサイトの中（CSP の connect-src 'self' で読める）
 const WEEK_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const WEEK_JA = ['日', '月', '火', '水', '木', '金', '土'];
 const CATEGORY = {
@@ -40,6 +43,30 @@ export function isValidSchedule(data) {
     && data.days && typeof data.days === 'object'
     && data.holidays && typeof data.holidays === 'object'
     && data.winter && typeof data.winter.from === 'string' && typeof data.winter.to === 'string');
+}
+
+// TimeGrid が公開している schedule.json（まとめ書き [開始コマ, 終了コマ, 題名, 種別]）を、この帯の形に直して base に重ねる。
+// 持ち物・研修旅行の行程は TimeGrid 側の schedule.json に無いので、base（このフォルダの schedule.json）のものを使う。
+// 形がおかしければ null（base だけで表示する）
+export function mergeTimeGrid(base, tg) {
+  try {
+    const days = {};
+    for (const [key, groups] of Object.entries(tg.days)) {
+      days[key] = groups.flatMap(([from, to, title, category]) =>
+        Array.from({ length: to - from + 1 }, (_, i) => [from + i, title, category]));
+    }
+    if (Object.keys(days).length === 0) return null;
+    const merged = {
+      ...base,
+      days,
+      periods: Object.entries(tg.periods).map(([num, time]) => ({ num: Number(num), time })),
+      holidays: tg.holidays,
+      winter: Array.isArray(tg.winterBreak) ? { from: tg.winterBreak[0], to: tg.winterBreak[1] } : base.winter,
+    };
+    return isValidSchedule(merged) ? merged : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 // ある日の状態: { kind: 'class'|'holiday'|'winter'|'off'|'weekend', label, items:[[period,title,category]], belongings }
@@ -228,18 +255,26 @@ export function renderToday(vm, weather = '') {
 export async function initToday(doc = document, fetchImpl = fetch, nowFn = () => new Date()) {
   const el = doc.getElementById('today');
   if (!el) return false;
-  let data;
-  try {
+  const loadJson = async (url, ms) => {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const timer = setTimeout(() => ctrl.abort(), ms);
     try {
-      const res = await fetchImpl('schedule.json', { signal: ctrl.signal });
+      const res = await fetchImpl(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      data = await res.json();
+      return await res.json();
     } finally {
       clearTimeout(timer);
     }
-    if (!isValidSchedule(data)) throw new Error('schedule.json の形がおかしい');
+  };
+  let data;
+  try {
+    // TimeGrid のほうは、遅いときに帯を待たせないよう4秒であきらめる
+    const [base, tg] = await Promise.all([
+      loadJson('schedule.json', 10000),
+      loadJson(TIMEGRID_DATA, 4000).catch(() => null),
+    ]);
+    if (!isValidSchedule(base)) throw new Error('schedule.json の形がおかしい');
+    data = (tg && mergeTimeGrid(base, tg)) || base;
   } catch (e) {
     el.hidden = true;
     return false;
