@@ -222,11 +222,15 @@ function renderTripRow(row, nowMin) {
   </li>`;
 }
 
+// ヘッダー右の丸いピルに出す今日の日付（HTML文字列）
+export function renderDate(d) {
+  return `${dotText(`${d.getMonth() + 1}/${d.getDate()} ${WEEK_EN[d.getDay()]}`, { className: 'dot-date' })}（${WEEK_JA[d.getDay()]}）`;
+}
+
 // 帯の中身（HTML文字列）
 export function renderToday(vm, weather = '') {
-  const d = vm.date;
   const head = `<div class="today-head">
-    <p class="today-label">${dotText('TODAY', { className: 'dot-today' })}<span class="today-date">${dotText(`${d.getMonth() + 1}/${d.getDate()} ${WEEK_EN[d.getDay()]}`, { className: 'dot-date' })}<span class="today-dow-ja">（${WEEK_JA[d.getDay()]}）</span></span></p>
+    <p class="today-label">${dotText('TODAY', { className: 'dot-today' })}</p>
     <a class="today-link" href="${TIMEGRID_URL}" target="_blank" rel="noopener noreferrer"><span class="cta-link">${dotText('TIMEGRID >', { className: 'dot-cta' })}</span></a>
   </div>`;
 
@@ -253,6 +257,12 @@ export function renderToday(vm, weather = '') {
 
 // 画面に出す（#today が無い・schedule.json が読めない・壊れているときは、帯を出さずに終わる。ページの他の部分には影響しない）
 export async function initToday(doc = document, fetchImpl = fetch, nowFn = () => new Date()) {
+  // ヘッダーの日付は、予定が読めなくても出す
+  const showDate = () => {
+    const pill = doc.getElementById('site-date');
+    if (pill) { pill.innerHTML = renderDate(nowFn()); pill.hidden = false; }
+  };
+  showDate();
   const el = doc.getElementById('today');
   if (!el) return false;
   const loadJson = async (url, ms) => {
@@ -302,6 +312,7 @@ export async function initToday(doc = document, fetchImpl = fetch, nowFn = () =>
   };
   const draw = () => {
     try {
+      showDate();
       const now = nowFn();
       const day = dateKey(now);
       if (wxDay !== day) { weather = ''; loadWeather(day); }

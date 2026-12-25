@@ -258,7 +258,6 @@ async function loadTools() {
   }
 }
 
-const TYPE_START_MS = 150; // カードのふわっとした登場のあとに打ち始める
 const activeTypings = new Set(); // 打ち込み途中のカードを元の文字に戻す関数（スキップ用）
 
 // 打ち込み対象の文字（見出し・ハンドル・説明の、文字だけのノード）
@@ -273,56 +272,12 @@ function cardJobs(card) {
   return jobs;
 }
 
-// カード内の文字を1文字ずつ打ち込む。分割は再生中だけで、終わったら元の文字に戻す。
-function typeCard(card) {
-  const jobs = cardJobs(card);
-  if (jobs.length === 0) return;
-  const restore = () => {
-    jobs.forEach((j) => {
-      if (j.wrap && j.wrap.parentNode === j.el) j.el.replaceChild(j.node, j.wrap);
-      j.wrap = null;
-    });
-    activeTypings.delete(restore);
-  };
-  try {
-    const plan = typingPlan(jobs.map((j) => j.text));
-    jobs.forEach((j, k) => {
-      const wrap = document.createElement('span');
-      wrap.className = 'typed';
-      const vis = document.createElement('span');
-      vis.className = 'typed-vis';
-      vis.setAttribute('aria-hidden', 'true');
-      splitChars(j.text).forEach((c, i) => {
-        const ch = document.createElement('span');
-        ch.className = 'ch';
-        ch.textContent = c;
-        ch.style.setProperty('--t', (TYPE_START_MS + plan.delays[k][i]) + 'ms');
-        ch.style.setProperty('--w', plan.widths[k][i] + 'ms');
-        if (k === jobs.length - 1 && i === plan.delays[k].length - 1) ch.classList.add('ch-last');
-        vis.appendChild(ch);
-      });
-      const sr = document.createElement('span');
-      sr.className = 'sr-only';
-      sr.textContent = j.text;
-      wrap.append(vis, sr);
-      j.el.replaceChild(wrap, j.node);
-      j.wrap = wrap;
-    });
-    activeTypings.add(restore);
-    const d = parseFloat(card.style.getPropertyValue('--d')) || 0;
-    setTimeout(restore, d + TYPE_START_MS + plan.totalMs + 600);
-  } catch (e) {
-    restore();
-  }
-}
-
 function restoreAllTypings() {
   Array.from(activeTypings).forEach((fn) => fn());
 }
 
 function revealCard(card) {
   card.classList.add('is-in');
-  typeCard(card);
 }
 
 // 演出なしで、すぐ見せる（スキップ用）
@@ -623,9 +578,6 @@ function runIntro(boot, cards, totalMs) {
   });
 }
 
-// ---- スクロールで入ったカード: IntersectionObserver で登場。短い版（約0.9秒）: 設計図の四角が広がり、
-// カーソル2〜3個がハンドルをつかみ、そのあと中身が埋まる（赤い線は無し） ----
-const MINI_MAX_CARDS = 3;
 let miniBusy = false;
 let miniTimer = null;
 let miniCtrl = null;
@@ -650,61 +602,13 @@ function drainMiniQueue() {
   if (seen.length) setTimeout(() => revealBatch(seen), 0);
 }
 
+// 画面に入ったカードを、下からふわっと順番に出す（デザインルール: 35ms ずつずらす）
 function revealBatch(els) {
-  // 起動演出の群れが動いている間は、同じ canvas を取り合わないよう、2枚目（swarm2）で小さな群れを動かす
-  const plain = (list) => {
-    const delays = staggerDelays(list.length);
-    list.forEach((el, i) => {
-      el.style.setProperty('--d', delays[i] + 'ms');
-      revealCard(el);
-    });
-  };
-  const canvas = document.getElementById(introRunning ? 'swarm2' : 'swarm');
-  // 小さな群れは同時に1つだけ（同じ canvas を取り合わない）。動いている間の追加分は、群れ無しで従来通り登場
-  if (miniBusy && tourActive) { miniQueue.push(...els); return; }
-  if (miniBusy || !canvasUsable(canvas)) { plain(els); return; }
-  try {
-    const group = els.slice(0, MINI_MAX_CARDS);
-    const rest = els.slice(MINI_MAX_CARDS);
-    const byId = new Map();
-    const targets = group.map((el, i) => {
-      const id = 'mini-' + i;
-      byId.set(id, el);
-      return describeTarget(el, id);
-    });
-    const vw = window.innerWidth || document.documentElement.clientWidth;
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-    // どのカードも同じ時間・同じカーソルの速さで作る（枚数が増えても1枚あたりは変わらない）
-    const totalMs = cardBuildTotalMs(group.length);
-    const plan = buildSwarmPlan({ targets, count: Math.max(6, group.length * 3), totalMs, seed: randomSeed(), viewport: { w: vw, h: vh }, scan: false, uniform: CARD_BUILD });
-    const flush = () => group.forEach((el) => { if (!el.classList.contains('is-in')) revealCard(el); });
-    miniBusy = true;
-    miniCtrl = new AbortController();
-    canvas.hidden = false;
-    runSwarm({
-      canvas,
-      plan,
-      signal: miniCtrl.signal,
-      followScroll: true, // スクロールしながらでも、カードの上に出る
-      onReveal: ({ cardId }) => {
-        const el = byId.get(cardId);
-        if (el && !el.classList.contains('is-in')) revealCard(el);
-      },
-      onDone: () => miniFinish(canvas),
-      onError: () => { miniFinish(canvas); flush(); },
-    });
-    // 念のため: 何かで動かなくても、カードは隠れたままにしない
-    miniTimer = setTimeout(() => {
-      miniTimer = null;
-      if (miniCtrl) miniCtrl.abort();
-      flush();
-      miniFinish(canvas);
-    }, totalMs + 600);
-    if (rest.length) plain(rest);
-  } catch (e) {
-    miniFinish(canvas);
-    plain(els);
-  }
+  const delays = staggerDelays(els.length, 35);
+  els.forEach((el, i) => {
+    el.style.setProperty('--d', delays[i] + 'ms');
+    revealCard(el);
+  });
 }
 
 // 群れのあと、まだ出ていないカード（画面の下にあったもの）は、画面に入った瞬間に登場させる。
